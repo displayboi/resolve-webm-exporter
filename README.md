@@ -1,89 +1,89 @@
 # Resolve-WebM-Exporter
-Script en Python que exporta desde DaVinci Resolve a WebM con canal alfa, y también a otros códecs, usando FFmpeg.
+A Python script that exports from DaVinci Resolve to WebM with an alpha channel, as well as to other codecs, using FFmpeg.
 
-Me dí cuenta de que no había ningún plugin gratuito que hiciera esto, así que terminé por hacer el mio propio.
+I realized there was no free plugin that did this, so I ended up making my own.
 
-## Disposición de la interfaz
+## Interface layout
 
-![Interfaz del script](interfaze_sc.png)
+![Script interface](interfaze_sc.png)
 
-## Características
+## Features
 
-- WebM VP9 o VP8 con transparencia, y audio Opus.
-- Otros formatos, con o sin alfa.
-- Tamaño estimado en tiempo real, que se ajusta con cada exportación.
-- Comprobación del resultado: avisa si todos los píxeles son opacos.
-- Interfaz en español o inglés.
+- VP9 or VP8 WebM with transparency, and Opus audio.
+- Other formats, with or without alpha.
+- Real-time size estimate that adjusts with each export.
+- Output check: warns you if every pixel is opaque.
+- Interface in Spanish or English.
 
-| Códec | Contenedor | Alfa | CRF por defecto |
+| Codec | Container | Alpha | Default CRF |
 |---|---|---|---|
-| VP9 | WebM | Sí | 24 |
-| VP8 | WebM | Sí | 10 |
-| ProRes 4444 | MOV | Sí | No aplica |
-| QuickTime Animation | MOV | Sí | No aplica |
+| VP9 | WebM | Yes | 24 |
+| VP8 | WebM | Yes | 10 |
+| ProRes 4444 | MOV | Yes | N/A |
+| QuickTime Animation | MOV | Yes | N/A |
 | VP9 | WebM | No | 31 |
 | VP8 | WebM | No | 10 |
 | AV1 (SVT) | WebM | No | 32 |
 | AV1 (libaom) | WebM | No | 30 |
 | H.264 | MP4 | No | 20 |
 | H.265 | MP4 | No | 24 |
-| ProRes 422 HQ | MOV | No | No aplica |
+| ProRes 422 HQ | MOV | No | N/A |
 
-El desplegable solo muestra los códecs que incluya tu FFmpeg.
+The dropdown only shows the codecs included in your FFmpeg build.
 
-## Requisitos
+## Requirements
 
 - DaVinci Resolve.
-- Python 3 con Tkinter.
-- FFmpeg y ffprobe, en el `PATH`.
+- Python 3 with Tkinter.
+- FFmpeg and ffprobe, available on your `PATH`.
 
-Probado en Windows. En macOS y Linux no se ha probado dentro de Resolve.
+Tested on Windows. It has not been tested inside Resolve on macOS or Linux.
 
-## Instalación
+## Installation
 
-1. Instala Python 3 y FFmpeg.
+1. Install Python 3 and FFmpeg.
    - Windows: `winget install Gyan.FFmpeg`
    - macOS (Homebrew): `brew install ffmpeg python-tk`
    - Linux (Debian/Ubuntu): `sudo apt install ffmpeg python3-tk`
-2. Copia `Exportar_WebM_Alpha.py` en la carpeta de scripts de Resolve:
+2. Copy `Exportar_WebM_Alpha.py` into the Resolve scripts folder:
    - Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility`
    - macOS: `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility`
    - Linux: `~/.local/share/DaVinciResolve/Fusion/Scripts/Utility`
-3. Reinicia Resolve.
+3. Restart Resolve.
 
-## Uso
+## Usage
 
-1. Abre tu línea de tiempo.
-2. Ve a **Espacio de trabajo → Scripts → Exportar_WebM_Alpha**.
-3. Elige el archivo de salida, el códec y la calidad (CRF: cuanto menor, más calidad y más peso).
-4. Para exportar solo un tramo, desmarca **Toda la línea de tiempo** y pon marcas In y Out.
-5. Pulsa **Exportar**.
+1. Open your timeline.
+2. Go to **Workspace → Scripts → Exportar_WebM_Alpha**.
+3. Choose the output file, the codec and the quality (CRF: the lower the value, the higher the quality and the larger the file).
+4. To export only a section, uncheck **Entire timeline** and set In and Out marks.
+5. Click **Export**.
 
-Para conservar la transparencia, las zonas vacías de la línea de tiempo no deben tener ningún fondo.
+To keep transparency, the empty areas of the timeline must not have any background.
 
-## Cómo funciona
+## How it works
 
-1. Resolve renderiza un archivo intermedio en ProRes 4444 o CineForm RGB de 16 bits.
-2. FFmpeg lo convierte al códec elegido.
-3. El intermedio se borra.
+1. Resolve renders an intermediate file in ProRes 4444 or CineForm RGB 16-bit.
+2. FFmpeg converts it to the selected codec.
+3. The intermediate file is deleted.
 
-El intermedio se crea junto al archivo de salida y puede ocupar varios GB, así que deja espacio libre.
+The intermediate file is created next to the output file and can take up several GB, so make sure you have enough free space.
 
-## Tamaño estimado
+## Estimated size
 
 ```
-Bitrate de vídeo (kbps) = Ancho × Alto × FPS × BPP / 1000
-Tamaño (bytes) = (Bitrate de vídeo + Bitrate de audio) × 1000 × Segundos / 8
+Video bitrate (kbps) = Width × Height × FPS × BPP / 1000
+Size (bytes) = (Video bitrate + Audio bitrate) × 1000 × Seconds / 8
 ```
 
-El BPP (bits por píxel) es un valor orientativo para cada códec y CRF. Como depende mucho del contenido, la primera estimación puede desviarse bastante. Después de cada exportación, el script corrige el factor de ese códec.
+BPP (bits per pixel) is an approximate value for each codec and CRF. Since it depends heavily on the content, the first estimate can be quite far off. After each export, the script corrects the factor for that codec.
 
-## Solución de problemas
+## Troubleshooting
 
-- **No aparece en el menú:** revisa la carpeta de instalación y que Python 3 esté instalado.
-- **No encuentra FFmpeg:** comprueba que `ffmpeg -version` funciona en una terminal y reinicia Resolve.
-- **El vídeo sale opaco:** quita cualquier fondo, sólido o clip bajo las zonas transparentes.
-- **El reproductor muestra fondo negro:** algunos reproductores ignoran el alfa. Pruébalo en Chrome, Firefox u OBS.
-- **Idioma incorrecto:** cámbialo en el selector **Idioma**.
+- **The script doesn't appear in the menu:** check the installation folder and make sure Python 3 is installed.
+- **FFmpeg is not found:** check that `ffmpeg -version` works in a terminal, then restart Resolve.
+- **The video comes out opaque:** remove any background, solid or clip underneath the transparent areas.
+- **The player shows a black background:** some players ignore alpha. Try it in Chrome, Firefox or OBS.
+- **Wrong language:** change it in the **Language** selector.
 
-La preferencia de idioma y la calibración del tamaño se guardan en `.webm_alpha_export.json`, en tu carpeta de usuario.
+The language preference and size calibration are saved in `.webm_alpha_export.json`, in your user folder.
