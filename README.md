@@ -1,10 +1,11 @@
-# resolve-webm-exporter
+# Resolve-WebM-Exporter
 Script en Python que exporta desde DaVinci Resolve a WebM con canal alfa, y también a otros códecs, usando FFmpeg.
+
 Me dí cuenta de que no había ningún plugin gratuito que hiciera esto, así que terminé por hacer el mio propio.
 
-## Disposición dela interfaz
+## Disposición de la interfaz
 
-![Interfaz del script](interfaz_sc.png)
+![Interfaz del script](interfaze_sc.png)
 
 ## Características
 
