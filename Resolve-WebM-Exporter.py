@@ -40,17 +40,21 @@ CODECS = [
     ("ProRes 422 HQ", "mov", False, "prores_ks", "yuv422p10le", None, ["-profile:v", "3"], PCM),
 ]
 
+# Rango de CRF permitido por cada codificador (el resto: 0-63)
+CRF_RANGE = {"libvpx": (4, 63), "libx264": (0, 51), "libx265": (0, 51)}
+
 TEXT = {
     "es": {
         "title": "Exportar con FFmpeg", "output": "Archivo de salida", "browse": "Elegir…",
         "codec": "Códec", "alpha": "con alfa", "noalpha": "sin alfa",
         "crf": "CRF (menor = más calidad)", "audio": "Incluir audio",
+        "keyframe": "Intervalo de fotogramas clave (0 = auto)",
         "whole": "Toda la línea de tiempo (si no, marcas In/Out)",
         "language": "Idioma", "export": "Exportar",
         "ready": "Listo", "rendering": "Renderizando en Resolve…",
         "encoding": "Codificando…", "checking": "Verificando transparencia…",
         "done": "Terminado", "error": "Error",
-        "estimated": "Tamaño estimado: ≈ %s (orientativo)",
+        "estimated": "Tamaño estimado: ≈ %s",
         "overwrite": "El archivo ya existe. ¿Reemplazarlo?",
         "ok": "Exportado:\n%s\n%s",
         "opaque": "Exportado, pero todos los píxeles son opacos.\n"
@@ -69,12 +73,13 @@ TEXT = {
         "title": "Export with FFmpeg", "output": "Output file", "browse": "Browse…",
         "codec": "Codec", "alpha": "with alpha", "noalpha": "no alpha",
         "crf": "CRF (lower = better quality)", "audio": "Include audio",
+        "keyframe": "Keyframe interval (frames, 0 = auto)",
         "whole": "Entire timeline (otherwise In/Out marks)",
         "language": "Language", "export": "Export",
         "ready": "Ready", "rendering": "Rendering in Resolve…",
         "encoding": "Encoding…", "checking": "Checking transparency…",
         "done": "Done", "error": "Error",
-        "estimated": "Estimated size: ≈ %s (approximate)",
+        "estimated": "Estimated size: ≈ %s",
         "overwrite": "The file already exists. Replace it?",
         "ok": "Exported:\n%s\n%s",
         "opaque": "Exported, but every pixel is opaque.\n"
@@ -88,6 +93,31 @@ TEXT = {
         "no_file": "Resolve did not create the intermediate file.",
         "no_alpha": "The intermediate has no alpha channel (%s).",
         "marks": "Set In and Out marks on the timeline.",
+    },
+    "ru": {
+        "title": "Экспорт через FFmpeg", "output": "Выходной файл", "browse": "Обзор…",
+        "codec": "Кодек", "alpha": "с альфой", "noalpha": "без альфы",
+        "crf": "CRF (меньше = выше качество)", "audio": "Включить аудио",
+        "keyframe": "Интервал ключевых кадров (0 = авто)",
+        "whole": "Вся таймлиния (иначе метки In/Out)",
+        "language": "Язык", "export": "Экспорт",
+        "ready": "Готово", "rendering": "Рендеринг в Resolve…",
+        "encoding": "Кодирование…", "checking": "Проверка прозрачности…",
+        "done": "Завершено", "error": "Ошибка",
+        "estimated": "Расчётный размер: ≈ %s",
+        "overwrite": "Файл уже существует. Заменить его?",
+        "ok": "Экспортировано:\n%s\n%s",
+        "opaque": "Экспортировано, но все пиксели непрозрачны.\n"
+                  "Проверьте, что на таймлинии нет фона.\n%s",
+        "no_timeline": "Откройте проект и таймлинию.",
+        "no_tool": "%s не найден. Установите FFmpeg и добавьте его в PATH.",
+        "no_codecs": "В вашем FFmpeg нет поддерживаемых кодеков.",
+        "no_master": "Недоступны ни ProRes 4444, ни CineForm RGB 16 бит.\nДоступно: %s",
+        "settings": "Resolve отклонил параметры рендера.",
+        "start": "Не удалось запустить рендер.", "failed": "Рендер не завершён: %s",
+        "no_file": "Resolve не создал промежуточный файл.",
+        "no_alpha": "В промежуточном файле нет альфа-канала (%s).",
+        "marks": "Поставьте метки In и Out на таймлинии.",
     },
 }
 lang = "en"
@@ -108,7 +138,7 @@ def resolve_language():
         os.path.join(home, ".local/share/DaVinciResolve/configs"),
     ]
     pattern = re.compile(
-        r"(?im)^\s*<?([\w.]*language[\w.]*)(?:\s*=\s*|>)\s*\"?([A-Za-zñÑ_-]+)")
+        r"(?im)^\s*<?([\w.]*language[\w.]*)(?:\s*=\s*|>)\s*\"?([\w-]+)")
     for folder in folders:
         for name in ("config.user.xml", "config.dat"):
             try:
@@ -122,13 +152,17 @@ def resolve_language():
                 value = value.lower().replace("-", "_")
                 if value.split("_")[0] in ("es", "spanish", "español", "espanol"):
                     return "es"
+                if value.split("_")[0] in ("ru", "russian", "русский"):
+                    return "ru"
                 if value.split("_")[0] in ("en", "english", "fr", "french", "de", "german",
                                            "it", "italian", "pt", "portuguese", "ja",
                                            "japanese", "zh", "chinese", "ko", "korean",
                                            "ru", "russian"):
                     return "en"
     system = (locale.getlocale()[0] or "").lower()
-    return "es" if system.startswith(("es", "spanish")) else "en"
+    if system.startswith(("es", "spanish")):
+        return "es"
+    return "ru" if system.startswith(("ru", "russian")) else "en"
 
 
 def find_tool(name):
@@ -220,7 +254,7 @@ def render_master(project, folder, alpha, audio, frames, status):
     return os.path.join(folder, files[0])
 
 
-def encode(source, target, codec, crf, audio, status):
+def encode(source, target, codec, crf, audio, status, gop=0):
     _, ext, alpha, encoder, pix_fmt, default_crf, options, audio_options = codec
     if alpha:
         found = probe(source, "stream=pix_fmt")
@@ -238,6 +272,8 @@ def encode(source, target, codec, crf, audio, status):
     cmd += options + color
     if default_crf is not None:
         cmd += ["-crf", str(crf)]
+        if gop > 0:  # los códecs sin CRF (ProRes, Animation) son intra-frame
+            cmd += ["-g", str(gop)]
     if alpha and ext == "webm":
         cmd += ["-metadata:s:v:0", "alpha_mode=1"]
     if audio:
@@ -278,13 +314,13 @@ def timeline_range(timeline, whole):
     return first, last
 
 
-def export(project, target, codec, crf, audio, frames, status):
+def export(project, target, codec, crf, audio, frames, status, gop=0):
     folder = tempfile.mkdtemp(prefix="export_tmp_", dir=os.path.dirname(target))
     try:
         master = render_master(project, folder, codec[2], audio, frames, status)
         # Se codifica en la carpeta temporal: un fallo no estropea un archivo previo
         result = os.path.join(folder, "result." + codec[1])
-        encode(master, result, codec, crf, audio, status)
+        encode(master, result, codec, crf, audio, status, gop)
         transparent = None
         if codec[2]:
             status(t("checking"), 100)
@@ -375,6 +411,7 @@ def main():
 
     path = tk.StringVar(value=os.path.join(os.path.expanduser("~"), "export." + codecs[0][1]))
     crf = tk.IntVar(value=codecs[0][5] or 0)
+    keyframes = tk.IntVar(value=0)
     audio = tk.BooleanVar(value=True)
     whole = tk.BooleanVar(value=True)
     message = tk.StringVar()
@@ -401,10 +438,13 @@ def main():
     def codec_changed(*_):
         codec = current()
         path.set(os.path.splitext(path.get())[0] + "." + codec[1])
-        spin.state(["disabled" if codec[5] is None else "!disabled"])
-        spin.configure(to=51 if codec[3] in ("libx264", "libx265") else 63)
+        low, high = CRF_RANGE.get(codec[3], (0, 63))
+        spin.configure(from_=low, to=high)
+        slider.configure(from_=low, to=high)
         if codec[5] is not None:
             crf.set(codec[5])
+        for widget in (spin, slider, gop_spin):
+            widget.state(["disabled" if codec[5] is None else "!disabled"])
         refresh()
 
     def retranslate():
@@ -420,7 +460,7 @@ def main():
 
     def language_changed(_):
         global lang
-        value = ("auto", "es", "en")[language.current()]
+        value = ("auto", "es", "en", "ru")[language.current()]
         lang = value if value in TEXT else resolve_language()
         config["language"] = value
         save_config(config)
@@ -434,22 +474,39 @@ def main():
     combo.grid(row=2, column=1, columnspan=2, sticky="we", pady=3)
     combo.bind("<<ComboboxSelected>>", codec_changed)
     place(ttk.Label(box), "crf", row=3, column=0, sticky="w")
-    spin = ttk.Spinbox(box, from_=0, to=63, textvariable=crf, width=5)
-    spin.grid(row=3, column=1, sticky="w")
-    place(ttk.Checkbutton(box, variable=audio), "audio", row=4, column=0, sticky="w")
-    place(ttk.Checkbutton(box, variable=whole), "whole", row=5, column=0,
+    crf_box = ttk.Frame(box)
+    crf_box.grid(row=3, column=1, columnspan=2, sticky="we")
+    spin = ttk.Spinbox(crf_box, from_=0, to=63, textvariable=crf, width=5)
+    spin.pack(side="left")
+    slider = ttk.Scale(crf_box, from_=0, to=63, orient="horizontal",
+                       command=lambda v: crf.set(round(float(v))))
+    slider.pack(side="left", fill="x", expand=True, padx=(8, 0))
+    place(ttk.Label(box), "keyframe", row=4, column=0, sticky="w")
+    gop_spin = ttk.Spinbox(box, from_=0, to=1000, textvariable=keyframes, width=5)
+    gop_spin.grid(row=4, column=1, sticky="w")
+
+    def sync_slider(*_):
+        try:
+            value = crf.get()
+        except tk.TclError:
+            return
+        if round(float(slider.get())) != value:
+            slider.set(value)
+    crf.trace_add("write", sync_slider)
+    place(ttk.Checkbutton(box, variable=audio), "audio", row=5, column=0, sticky="w")
+    place(ttk.Checkbutton(box, variable=whole), "whole", row=6, column=0,
           columnspan=3, sticky="w")
-    place(ttk.Label(box), "language", row=6, column=0, sticky="w")
+    place(ttk.Label(box), "language", row=7, column=0, sticky="w")
     language = ttk.Combobox(box, state="readonly", width=12,
-                            values=["Auto", "Español", "English"])
-    language.current(("auto", "es", "en").index(choice if choice in TEXT else "auto"))
-    language.grid(row=6, column=1, sticky="w")
+                            values=["Auto", "Español", "English", "Русский"])
+    language.current(("auto", "es", "en", "ru").index(choice if choice in TEXT else "auto"))
+    language.grid(row=7, column=1, sticky="w")
     language.bind("<<ComboboxSelected>>", language_changed)
-    ttk.Label(box, textvariable=size_text).grid(row=7, column=0, columnspan=3,
+    ttk.Label(box, textvariable=size_text).grid(row=8, column=0, columnspan=3,
                                                 sticky="w", pady=(8, 0))
     bar = ttk.Progressbar(box, length=420, maximum=100)
-    bar.grid(row=8, column=0, columnspan=3, pady=(6, 2), sticky="we")
-    ttk.Label(box, textvariable=message).grid(row=9, column=0, columnspan=3, sticky="w")
+    bar.grid(row=9, column=0, columnspan=3, pady=(6, 2), sticky="we")
+    ttk.Label(box, textvariable=message).grid(row=10, column=0, columnspan=3, sticky="w")
 
     def key(codec):
         return codec[3] + ("+alpha" if codec[2] else "")
@@ -492,13 +549,14 @@ def main():
 
     def busy(on):
         running[:] = [True] if on else []
-        for widget in box.winfo_children():
-            if isinstance(widget, (ttk.Button, ttk.Entry, ttk.Checkbutton)):
+        for widget in box.winfo_children() + crf_box.winfo_children():
+            if isinstance(widget, (ttk.Button, ttk.Entry, ttk.Checkbutton, ttk.Scale)):
                 widget.state(["disabled" if on else "!disabled"])
         for widget in (combo, language):
             widget.state(["disabled" if on else "!disabled"])
         if not on and current()[5] is None:
-            spin.state(["disabled"])
+            for widget in (spin, slider, gop_spin):
+                widget.state(["disabled"])
         root.protocol("WM_DELETE_WINDOW", (lambda: None) if on else root.destroy)
 
     def action():
@@ -510,11 +568,16 @@ def main():
                     t("title"), t("overwrite")):
                 return
             frames = None if whole.get() else timeline_range(timeline, False)
-            quality = crf.get() if codec[5] is not None else 0
+            low, high = CRF_RANGE.get(codec[3], (0, 63))
+            quality = min(max(crf.get(), low), high) if codec[5] is not None else 0
+            try:
+                gop = max(0, keyframes.get())
+            except tk.TclError:
+                gop = 0
             include_audio = audio.get()
             info = timeline_info(timeline, whole.get())
             transparent = export(project, target, codec, quality, include_audio,
-                                 frames, status)
+                                 frames, status, gop)
             status(t("done"), 100)
             calibrate(codec, quality, include_audio, info, os.path.getsize(target))
             real = human(os.path.getsize(target))
@@ -530,8 +593,9 @@ def main():
             refresh()
 
     place(ttk.Button(box, command=action), "export",
-          row=10, column=2, sticky="e", pady=(8, 0))
+          row=11, column=2, sticky="e", pady=(8, 0))
     retranslate()
+    codec_changed()
     watch()
     root.mainloop()
 

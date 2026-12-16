@@ -13,7 +13,8 @@ I realized there was no free plugin that did this, so I ended up making my own.
 - Other formats, with or without alpha.
 - Real-time size estimate that adjusts with each export.
 - Output check: warns you if every pixel is opaque.
-- Interface in Spanish or English.
+- Configurable keyframe interval.
+- Interface in Spanish, English or Russian.
 
 | Codec | Container | Alpha | Default CRF |
 |---|---|---|---|
@@ -45,7 +46,7 @@ Tested on Windows. It has not been tested inside Resolve on macOS or Linux.
    - Windows: `winget install Gyan.FFmpeg`
    - macOS (Homebrew): `brew install ffmpeg python-tk`
    - Linux (Debian/Ubuntu): `sudo apt install ffmpeg python3-tk`
-2. Copy `Exportar_WebM_Alpha.py` into the Resolve scripts folder:
+2. Copy `Resolve-WebM-Exporter.py` into the Resolve scripts folder:
    - Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility`
    - macOS: `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility`
    - Linux: `~/.local/share/DaVinciResolve/Fusion/Scripts/Utility`
@@ -55,9 +56,10 @@ Tested on Windows. It has not been tested inside Resolve on macOS or Linux.
 
 1. Open your timeline.
 2. Go to **Workspace → Scripts → Exportar_WebM_Alpha**.
-3. Choose the output file, the codec and the quality (CRF: the lower the value, the higher the quality and the larger the file).
-4. To export only a section, uncheck **Entire timeline** and set In and Out marks.
-5. Click **Export**.
+3. Choose the output file, the codec and the quality (CRF: the lower the value, the higher the quality and the larger the file), using the number box or the slider. The range adapts to the selected codec.
+4. Optionally, set the keyframe interval in frames (0 keeps the codec's default). It does not apply to ProRes or QuickTime Animation.
+5. To export only a section, uncheck **Entire timeline** and set In and Out marks.
+6. Click **Export**.
 
 To keep transparency, the empty areas of the timeline must not have any background.
 
@@ -71,10 +73,8 @@ The intermediate file is created next to the output file and can take up several
 
 ## Estimated size
 
-```
-Video bitrate (kbps) = Width × Height × FPS × BPP / 1000
-Size (bytes) = (Video bitrate + Audio bitrate) × 1000 × Seconds / 8
-```
+$$Video bitrate (kbps) = \frac{Width × Height × FPS × BPP}{1000}$$
+$$Size (bytes) = \frac{(Video bitrate + Audio bitrate) × 1000 × Seconds}{8}$$
 
 BPP (bits per pixel) is an approximate value for each codec and CRF. Since it depends heavily on the content, the first estimate can be quite far off. After each export, the script corrects the factor for that codec.
 
